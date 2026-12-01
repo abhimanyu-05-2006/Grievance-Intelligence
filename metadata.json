@@ -1,0 +1,8 @@
+{
+  "name": "Grievance Intelligence",
+  "description": "Grievance Root-Cause Intelligence & Repeat-Complaint Prevention platform for municipal and public administration teams.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
