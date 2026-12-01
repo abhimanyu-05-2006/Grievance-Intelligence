@@ -15,11 +15,26 @@ export interface HealthStatus {
   timestamp: string;
 }
 
+async function safeReadJson(res: Response): Promise<{
+  parsed: Record<string, unknown> | null;
+  rawText: string;
+}> {
+  const rawText = await res.text();
+  try {
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    return { parsed, rawText };
+  } catch {
+    return { parsed: null, rawText };
+  }
+}
+
 export async function fetchApiHealth(): Promise<HealthStatus> {
   try {
     const res = await fetch("/api/health");
     if (!res.ok) throw new Error("Health check failed");
-    return (await res.json()) as HealthStatus;
+    const { parsed } = await safeReadJson(res);
+    if (!parsed) throw new Error("Invalid health JSON");
+    return parsed as unknown as HealthStatus;
   } catch {
     return {
       status: "offline",
@@ -255,14 +270,35 @@ export async function analyzeWithGeminiAPI(
       body: JSON.stringify(payload),
     });
 
-    const json = await res.json();
+    const { parsed, rawText } = await safeReadJson(res);
 
-    if (!res.ok) {
+    if (!res.ok || !parsed) {
+      const serverMsg =
+        typeof parsed?.error === "string"
+          ? parsed.error
+          : res.status === 404
+          ? "Backend API route (/api/analyze-grievance) returned 404. Ensure the Node/Express server or serverless API routes are deployed with GEMINI_API_KEY."
+          : `Analysis server returned HTTP ${res.status}${
+              rawText ? `: ${rawText.slice(0, 120)}` : ""
+            }`;
       return {
         ok: false,
-        error: json.error ?? "Gemini API returned an error.",
-        code: json.code ?? "API_ERROR",
-        fallbackAvailable: Boolean(json.fallbackAvailable),
+        error: serverMsg,
+        code: typeof parsed?.code === "string" ? parsed.code : `HTTP_${res.status}`,
+        fallbackAvailable: true,
+      };
+    }
+
+    if (
+      !parsed.analysis ||
+      typeof parsed.analysis !== "object" ||
+      typeof (parsed.analysis as Record<string, unknown>).root_cause !== "string"
+    ) {
+      return {
+        ok: false,
+        error: "Analysis server returned an incomplete response payload.",
+        code: "INVALID_RESPONSE",
+        fallbackAvailable: true,
       };
     }
 
@@ -271,10 +307,14 @@ export async function analyzeWithGeminiAPI(
       data: {
         targetId: target.id,
         targetType: isCluster ? "cluster" : "grievance",
-        analyzedAt: json.analyzedAt ?? new Date().toISOString(),
+        analyzedAt:
+          typeof parsed.analyzedAt === "string"
+            ? parsed.analyzedAt
+            : new Date().toISOString(),
         source: "gemini",
-        modelLabel: json.model ?? "gemini-4-hydrogen",
-        result: json.analysis as GeminiAnalysisResult,
+        modelLabel:
+          typeof parsed.model === "string" ? parsed.model : "gemini-4-hydrogen",
+        result: parsed.analysis as GeminiAnalysisResult,
       },
     };
   } catch (err: unknown) {
@@ -367,17 +407,40 @@ export async function fetchQuickAIInsight(
       }),
     });
 
-    const json = await res.json();
-    if (!res.ok) {
+    const { parsed, rawText } = await safeReadJson(res);
+    if (!res.ok || !parsed) {
+      const serverMsg =
+        typeof parsed?.error === "string"
+          ? parsed.error
+          : res.status === 404
+          ? "Backend API route (/api/quick-insight) returned 404. Deploy with Node/Express or serverless /api functions."
+          : `Quick insight server returned HTTP ${res.status}${
+              rawText ? `: ${rawText.slice(0, 120)}` : ""
+            }`;
       return {
         ok: false,
-        error: json.error ?? "Quick AI Insight request failed.",
-        code: json.code ?? "API_ERROR",
-        fallbackAvailable: Boolean(json.fallbackAvailable),
+        error: serverMsg,
+        code: typeof parsed?.code === "string" ? parsed.code : `HTTP_${res.status}`,
+        fallbackAvailable: true,
       };
     }
 
-    const insight = json.insight as {
+    const rawInsight = parsed.insight;
+    if (
+      !rawInsight ||
+      typeof rawInsight !== "object" ||
+      typeof (rawInsight as Record<string, unknown>).one_sentence_summary !== "string" ||
+      typeof (rawInsight as Record<string, unknown>).primary_risk_factor !== "string"
+    ) {
+      return {
+        ok: false,
+        error: "Quick insight server returned an incomplete response payload.",
+        code: "INVALID_RESPONSE",
+        fallbackAvailable: true,
+      };
+    }
+
+    const insight = rawInsight as {
       one_sentence_summary: string;
       assessed_severity: GrievancePriority;
       primary_risk_factor: string;
@@ -396,8 +459,12 @@ export async function fetchQuickAIInsight(
         assessedSeverity,
         primaryRiskFactor: insight.primary_risk_factor,
         source: "gemini",
-        modelLabel: json.model ?? "gemini-4-hydrogen",
-        generatedAt: json.generatedAt ?? new Date().toISOString(),
+        modelLabel:
+          typeof parsed.model === "string" ? parsed.model : "gemini-4-hydrogen",
+        generatedAt:
+          typeof parsed.generatedAt === "string"
+            ? parsed.generatedAt
+            : new Date().toISOString(),
       },
     };
   } catch (err: unknown) {

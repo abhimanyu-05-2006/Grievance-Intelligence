@@ -17,6 +17,48 @@ const KEYS = {
   settings: "grv_intel_v1_settings",
 };
 
+function isValidGrievance(item: unknown): item is Grievance {
+  if (!item || typeof item !== "object") return false;
+  const g = item as Record<string, unknown>;
+  return (
+    typeof g.id === "string" &&
+    typeof g.citizenName === "string" &&
+    typeof g.description === "string" &&
+    typeof g.category === "string" &&
+    typeof g.location === "string" &&
+    typeof g.department === "string" &&
+    typeof g.submittedAt === "string" &&
+    typeof g.status === "string" &&
+    typeof g.priority === "string" &&
+    Array.isArray(g.notes)
+  );
+}
+
+function isValidPlan(item: unknown): item is PreventiveActionPlan {
+  if (!item || typeof item !== "object") return false;
+  const p = item as Record<string, unknown>;
+  return (
+    typeof p.id === "string" &&
+    typeof p.problemTitle === "string" &&
+    typeof p.responsibleDepartment === "string" &&
+    typeof p.status === "string" &&
+    Array.isArray(p.steps) &&
+    Array.isArray(p.supportingComplaintIds)
+  );
+}
+
+function isValidSettings(item: unknown): item is SystemSettings {
+  if (!item || typeof item !== "object") return false;
+  const s = item as Record<string, unknown>;
+  return (
+    typeof s.slaCriticalHours === "number" &&
+    typeof s.slaHighHours === "number" &&
+    typeof s.clusterWindowDays === "number" &&
+    typeof s.clusterSimilarityThreshold === "number" &&
+    typeof s.preferOfflineFallback === "boolean"
+  );
+}
+
 function safeRead<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -37,9 +79,10 @@ function safeWrite<T>(key: string, value: T): void {
 
 export const dataService = {
   loadGrievances(): Grievance[] {
-    const stored = safeRead<Grievance[] | null>(KEYS.grievances, null);
-    if (stored && Array.isArray(stored) && stored.length > 0) {
-      return stored;
+    const stored = safeRead<unknown>(KEYS.grievances, null);
+    if (Array.isArray(stored)) {
+      const valid = stored.filter(isValidGrievance);
+      if (valid.length > 0) return valid;
     }
     safeWrite(KEYS.grievances, INITIAL_GRIEVANCES);
     return INITIAL_GRIEVANCES;
@@ -50,9 +93,9 @@ export const dataService = {
   },
 
   loadPlans(): PreventiveActionPlan[] {
-    const stored = safeRead<PreventiveActionPlan[] | null>(KEYS.plans, null);
-    if (stored && Array.isArray(stored)) {
-      return stored;
+    const stored = safeRead<unknown>(KEYS.plans, null);
+    if (Array.isArray(stored)) {
+      return stored.filter(isValidPlan);
     }
     safeWrite(KEYS.plans, INITIAL_PREVENTIVE_PLANS);
     return INITIAL_PREVENTIVE_PLANS;
@@ -63,7 +106,23 @@ export const dataService = {
   },
 
   loadAnalyses(): Record<string, StoredAIAnalysis> {
-    return safeRead<Record<string, StoredAIAnalysis>>(KEYS.analyses, {});
+    const stored = safeRead<unknown>(KEYS.analyses, {});
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
+      return {};
+    }
+    const clean: Record<string, StoredAIAnalysis> = {};
+    for (const [k, v] of Object.entries(stored as Record<string, unknown>)) {
+      if (
+        v &&
+        typeof v === "object" &&
+        typeof (v as StoredAIAnalysis).targetId === "string" &&
+        (v as StoredAIAnalysis).result &&
+        typeof (v as StoredAIAnalysis).result.root_cause === "string"
+      ) {
+        clean[k] = v as StoredAIAnalysis;
+      }
+    }
+    return clean;
   },
 
   saveAnalyses(map: Record<string, StoredAIAnalysis>): void {
@@ -71,7 +130,11 @@ export const dataService = {
   },
 
   loadSettings(): SystemSettings {
-    return safeRead<SystemSettings>(KEYS.settings, INITIAL_SETTINGS);
+    const stored = safeRead<unknown>(KEYS.settings, null);
+    if (isValidSettings(stored)) {
+      return stored;
+    }
+    return INITIAL_SETTINGS;
   },
 
   saveSettings(settings: SystemSettings): void {

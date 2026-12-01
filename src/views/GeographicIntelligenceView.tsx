@@ -109,10 +109,17 @@ export function GeographicIntelligenceView({
           fillOpacity: 0.9,
         });
 
-        marker.bindTooltip(
-          `<strong>${loc.locality}</strong> (${loc.totalComplaints} complaints · ${loc.repeatPercentage}% repeat)`,
-          { direction: "top", offset: [0, -6] }
+        const tooltipEl = document.createElement("span");
+        const strongEl = document.createElement("strong");
+        strongEl.textContent = loc.locality;
+        tooltipEl.appendChild(strongEl);
+        tooltipEl.appendChild(
+          document.createTextNode(
+            ` (${loc.totalComplaints} complaints · ${loc.repeatPercentage}% repeat)`
+          )
         );
+
+        marker.bindTooltip(tooltipEl, { direction: "top", offset: [0, -6] });
 
         marker.on("click", () => {
           setSelectedLocality(loc.locality);

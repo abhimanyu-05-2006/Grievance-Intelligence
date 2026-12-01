@@ -192,18 +192,22 @@ export function GrievanceManagementView({
     }));
   };
 
-  const openDetail = (g: Grievance) => {
-    onSelectId(g.id);
-    setNewStatus(g.status);
-    setNewDept(g.department);
-    setResolutionNote(g.resolutionDetails ?? "");
-    setAdminConfirmedClosure(g.status === "Resolved");
+  useEffect(() => {
+    if (!selectedGrievance) return;
+    setNewStatus(selectedGrievance.status);
+    setNewDept(selectedGrievance.department);
+    setResolutionNote(selectedGrievance.resolutionDetails ?? "");
+    setAdminConfirmedClosure(selectedGrievance.status === "Resolved");
     setDetailError(null);
     setEditingMode(false);
-    setEditDesc(g.description);
-    setEditSubcat(g.subcategory);
-    setEditAddress(g.addressDetail);
-    setEditPriority(g.priority);
+    setEditDesc(selectedGrievance.description);
+    setEditSubcat(selectedGrievance.subcategory);
+    setEditAddress(selectedGrievance.addressDetail);
+    setEditPriority(selectedGrievance.priority);
+  }, [selectedGrievance]);
+
+  const openDetail = (g: Grievance) => {
+    onSelectId(g.id);
   };
 
   const filtered = useMemo(() => {
@@ -280,7 +284,7 @@ export function GrievanceManagementView({
       slaHours: slaMap[formPriority],
       notes: [
         {
-          id: `n-${Date.now()}`,
+          id: `n-${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Date.now()}`,
           author: "Intake Portal",
           timestamp: "2026-11-30 10:55",
           text: "Grievance registered via administrator console.",
@@ -333,7 +337,7 @@ export function GrievanceManagementView({
       notes: [
         ...selectedGrievance.notes,
         {
-          id: `n-${Date.now()}`,
+          id: `n-${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Date.now()}`,
           author: "A. Deshmukh (Admin)",
           timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
           text: `Updated status to ${newStatus} · Dept: ${newDept}${

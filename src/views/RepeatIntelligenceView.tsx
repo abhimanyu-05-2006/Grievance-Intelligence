@@ -50,8 +50,13 @@ export function RepeatIntelligenceView({
   }, [probeTarget, grievances]);
 
   const handleCreatePlan = (c: RepeatCluster) => {
+    const planSuffix =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID().slice(0, 6).toUpperCase()
+        : String(Date.now()).slice(-6);
+
     const plan: PreventiveActionPlan = {
-      id: `ACT-2026-${String(Math.floor(10 + Math.random() * 89))}`,
+      id: `ACT-2026-${planSuffix}`,
       problemTitle: c.title,
       location: c.location,
       category: c.category,

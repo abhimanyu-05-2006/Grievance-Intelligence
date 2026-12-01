@@ -131,8 +131,13 @@ export function AIAnalysisView({
       new Set([primary.id, ...res.similar_complaints])
     ).filter((id) => grievances.some((g) => g.id === id));
 
+    const planSuffix =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID().slice(0, 6).toUpperCase()
+        : String(Date.now()).slice(-6);
+
     const newPlan: PreventiveActionPlan = {
-      id: `ACT-2026-${String(Math.floor(10 + Math.random() * 89))}`,
+      id: `ACT-2026-${planSuffix}`,
       problemTitle: `${res.category}: ${primary.location} Systemic Recurrence`,
       location: primary.location,
       category: (primary.category),
@@ -522,7 +527,7 @@ export function AIAnalysisView({
                     className="flex items-start gap-2.5 p-2.5 rounded-md bg-[#F5F7FA] border border-slate-200/70"
                   >
                     <span className="font-mono text-[11px] font-semibold text-slate-500 mt-0.5">
-                      0{idx + 1}.
+                      {String(idx + 1).padStart(2, "0")}.
                     </span>
                     <span className="leading-relaxed">{ev}</span>
                   </li>
